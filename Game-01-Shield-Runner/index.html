@@ -47,6 +47,7 @@ canvas {
     display: block;
     background: #0b1425;
     border: 2px solid #35eaff;
+    box-shadow: 0 0 22px rgba(53, 234, 255, 0.2);
 }
 
 .controls {
@@ -289,22 +290,64 @@ function drawHazards() {
 function drawArena() {
     ctx.clearRect(0, 0, 800, 450);
 
-    ctx.strokeStyle = "#172c42";
-    ctx.lineWidth = 1;
+    const floorGradient = ctx.createLinearGradient(0, 0, 800, 450);
+    floorGradient.addColorStop(0, "#0b192c");
+    floorGradient.addColorStop(0.5, "#10263a");
+    floorGradient.addColorStop(1, "#091525");
+    ctx.fillStyle = floorGradient;
+    ctx.fillRect(0, 0, 800, 450);
 
-    for (let x = 0; x < 800; x += 40) {
+    const floorGlow = ctx.createRadialGradient(400, 225, 30, 400, 225, 470);
+    floorGlow.addColorStop(0, "rgba(24, 93, 120, 0.16)");
+    floorGlow.addColorStop(1, "rgba(2, 8, 20, 0.34)");
+    ctx.fillStyle = floorGlow;
+    ctx.fillRect(0, 0, 800, 450);
+
+    ctx.lineWidth = 1;
+    for (let x = 0; x <= 800; x += 40) {
+        ctx.strokeStyle = x % 200 === 0
+            ? "rgba(53, 234, 255, 0.12)"
+            : "rgba(120, 190, 215, 0.07)";
         ctx.beginPath();
         ctx.moveTo(x, 0);
         ctx.lineTo(x, 450);
         ctx.stroke();
     }
 
-    for (let y = 0; y < 450; y += 40) {
+    for (let y = 0; y <= 450; y += 40) {
+        ctx.strokeStyle = y % 200 === 0
+            ? "rgba(53, 234, 255, 0.12)"
+            : "rgba(120, 190, 215, 0.07)";
         ctx.beginPath();
         ctx.moveTo(0, y);
         ctx.lineTo(800, y);
         ctx.stroke();
     }
+
+    ctx.strokeStyle = "rgba(53, 234, 255, 0.32)";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(12, 12, 776, 426);
+
+    ctx.strokeStyle = "rgba(53, 234, 255, 0.7)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(12, 24);
+    ctx.lineTo(12, 58);
+    ctx.moveTo(12, 392);
+    ctx.lineTo(12, 426);
+    ctx.moveTo(788, 24);
+    ctx.lineTo(788, 58);
+    ctx.moveTo(788, 392);
+    ctx.lineTo(788, 426);
+    ctx.moveTo(24, 12);
+    ctx.lineTo(58, 12);
+    ctx.moveTo(742, 12);
+    ctx.lineTo(776, 12);
+    ctx.moveTo(24, 438);
+    ctx.lineTo(58, 438);
+    ctx.moveTo(742, 438);
+    ctx.lineTo(776, 438);
+    ctx.stroke();
 }
 
 function updateHUD() {
