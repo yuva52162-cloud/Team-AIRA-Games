@@ -104,7 +104,7 @@ let player = {
     x: 100,
     y: 225,
     size: 18,
-    speed: 4,
+    speed: 240,
     shield: false
 };
 
@@ -120,13 +120,19 @@ let spawnTimer = 0;
 document.addEventListener("keydown", e => {
     keys[e.key.toLowerCase()] = true;
 
-    if (e.code === "Space") {
+    if (e.code === "Space" || e.key.startsWith("Arrow")) {
         e.preventDefault();
     }
 });
 
 document.addEventListener("keyup", e => {
     keys[e.key.toLowerCase()] = false;
+});
+
+window.addEventListener("blur", () => {
+    for (const key in keys) {
+        keys[key] = false;
+    }
 });
 
 function spawnHazard() {
@@ -142,14 +148,21 @@ function spawnHazard() {
     });
 }
 
-function movePlayer() {
-    if (keys["w"] || keys["arrowup"]) player.y -= player.speed;
-    if (keys["s"] || keys["arrowdown"]) player.y += player.speed;
-    if (keys["a"] || keys["arrowleft"]) player.x -= player.speed;
-    if (keys["d"] || keys["arrowright"]) player.x += player.speed;
+function movePlayer(dt) {
+    const horizontal = Number(Boolean(keys["d"] || keys["arrowright"])) -
+        Number(Boolean(keys["a"] || keys["arrowleft"]));
+    const vertical = Number(Boolean(keys["s"] || keys["arrowdown"])) -
+        Number(Boolean(keys["w"] || keys["arrowup"]));
+    const magnitude = Math.hypot(horizontal, vertical);
 
-    player.x = Math.max(20, Math.min(780, player.x));
-    player.y = Math.max(20, Math.min(430, player.y));
+    if (magnitude > 0) {
+        const distance = player.speed * dt / 1000;
+        player.x += horizontal / magnitude * distance;
+        player.y += vertical / magnitude * distance;
+    }
+
+    player.x = Math.max(player.size, Math.min(canvas.width - player.size, player.x));
+    player.y = Math.max(player.size, Math.min(canvas.height - player.size, player.y));
 }
 
 function updateShield() {
@@ -286,7 +299,7 @@ function update(dt) {
         return;
     }
 
-    movePlayer();
+    movePlayer(dt);
     updateShield();
 
     spawnTimer += dt;
