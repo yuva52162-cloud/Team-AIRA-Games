@@ -210,11 +210,62 @@ function checkCollisions() {
 }
 
 function drawPlayer() {
-    // Player
-    ctx.fillStyle = "#35eaff";
+    const bodyGradient = ctx.createRadialGradient(
+        player.x - player.size * 0.35,
+        player.y - player.size * 0.45,
+        1,
+        player.x,
+        player.y,
+        player.size
+    );
+    bodyGradient.addColorStop(0, "#eaffff");
+    bodyGradient.addColorStop(0.35, "#62f2ff");
+    bodyGradient.addColorStop(1, "#0798c4");
+
+    ctx.save();
+    ctx.fillStyle = bodyGradient;
+    ctx.strokeStyle = "#d8fcff";
+    ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.arc(player.x, player.y, player.size, 0, Math.PI * 2);
+    ctx.arc(player.x, player.y, player.size - 1, 0, Math.PI * 2);
     ctx.fill();
+    ctx.stroke();
+
+    ctx.strokeStyle = "rgba(4, 48, 73, 0.65)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(player.x, player.y, player.size - 4, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.fillStyle = "#092c49";
+    ctx.strokeStyle = "#b9fbff";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.ellipse(
+        player.x + 1,
+        player.y - 1,
+        player.size * 0.52,
+        player.size * 0.36,
+        0,
+        0,
+        Math.PI * 2
+    );
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.ellipse(
+        player.x + 3,
+        player.y - 4,
+        player.size * 0.2,
+        player.size * 0.08,
+        -0.3,
+        0,
+        Math.PI * 2
+    );
+    ctx.fill();
+    ctx.restore();
 
     // Shield
     if (player.shield) {
