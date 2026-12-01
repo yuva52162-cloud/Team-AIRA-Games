@@ -1,0 +1,355 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Shield Runner</title>
+
+<style>
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    background: #080d19;
+    color: white;
+    font-family: Arial, sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-height: 100vh;
+    padding: 20px;
+}
+
+h1 {
+    color: #35eaff;
+    margin-bottom: 15px;
+    letter-spacing: 3px;
+}
+
+.hud {
+    width: min(800px, 95vw);
+    display: flex;
+    justify-content: space-between;
+    padding: 12px;
+    background: #151f32;
+    border: 1px solid #28445d;
+    border-radius: 10px 10px 0 0;
+    font-size: 14px;
+}
+
+canvas {
+    width: min(800px, 95vw);
+    height: auto;
+    display: block;
+    background: #0b1425;
+    border: 2px solid #35eaff;
+}
+
+.controls {
+    margin-top: 15px;
+    text-align: center;
+    color: #b9c9df;
+    line-height: 2;
+}
+
+button {
+    background: #13cde8;
+    color: #07121d;
+    padding: 10px 25px;
+    border: none;
+    border-radius: 6px;
+    font-weight: bold;
+    cursor: pointer;
+    margin: 12px;
+}
+
+button:hover {
+    background: white;
+}
+</style>
+</head>
+
+<body>
+
+<h1>SHIELD RUNNER</h1>
+
+<div class="hud">
+    <span id="level">LEVEL: 1</span>
+    <span id="score">SCORE: 0</span>
+    <span id="timer">TIME: 30</span>
+    <span id="energy">SHIELD: READY</span>
+</div>
+
+<canvas id="game" width="800" height="450"></canvas>
+
+<button onclick="restartGame()">RESTART GAME</button>
+
+<div class="controls">
+    MOVE: W A S D / ARROW KEYS<br>
+    SHIELD: SPACEBAR<br>
+    Avoid the hazards and survive!
+</div>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+const keys = {};
+
+let player = {
+    x: 100,
+    y: 225,
+    size: 18,
+    speed: 4,
+    shield: false
+};
+
+let hazards = [];
+let score = 0;
+let time = 30;
+let level = 1;
+let gameState = "playing";
+let shieldEnergy = 100;
+let lastTime = 0;
+let spawnTimer = 0;
+
+document.addEventListener("keydown", e => {
+    keys[e.key.toLowerCase()] = true;
+
+    if (e.code === "Space") {
+        e.preventDefault();
+    }
+});
+
+document.addEventListener("keyup", e => {
+    keys[e.key.toLowerCase()] = false;
+});
+
+function spawnHazard() {
+    let y = Math.random() * 410 + 20;
+
+    hazards.push({
+        x: 820,
+        y: y,
+        size: 12,
+        speed: level === 1
+            ? 2 + Math.random() * 2
+            : 3 + Math.random() * 3
+    });
+}
+
+function movePlayer() {
+    if (keys["w"] || keys["arrowup"]) player.y -= player.speed;
+    if (keys["s"] || keys["arrowdown"]) player.y += player.speed;
+    if (keys["a"] || keys["arrowleft"]) player.x -= player.speed;
+    if (keys["d"] || keys["arrowright"]) player.x += player.speed;
+
+    player.x = Math.max(20, Math.min(780, player.x));
+    player.y = Math.max(20, Math.min(430, player.y));
+}
+
+function updateShield() {
+    player.shield = keys[" "] && shieldEnergy > 0;
+
+    if (player.shield) {
+        shieldEnergy -= 0.7;
+    } else {
+        shieldEnergy = Math.min(100, shieldEnergy + 0.25);
+    }
+
+    document.getElementById("energy").textContent =
+        "SHIELD: " + Math.floor(shieldEnergy) + "%";
+}
+
+function updateHazards() {
+    hazards.forEach(h => {
+        h.x -= h.speed;
+    });
+
+    hazards = hazards.filter(h => h.x > -30);
+}
+
+function collision(a, b) {
+    let dx = a.x - b.x;
+    let dy = a.y - b.y;
+    let distance = Math.sqrt(dx * dx + dy * dy);
+
+    return distance < a.size + b.size;
+}
+
+function checkCollisions() {
+    hazards = hazards.filter(h => {
+        if (collision(player, h)) {
+            if (player.shield) {
+                score += 10;
+                return false;
+            } else {
+                gameState = "lost";
+                return true;
+            }
+        }
+        return true;
+    });
+}
+
+function drawPlayer() {
+    // Player
+    ctx.fillStyle = "#35eaff";
+    ctx.beginPath();
+    ctx.arc(player.x, player.y, player.size, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Shield
+    if (player.shield) {
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(player.x, player.y, 32, 0, Math.PI * 2);
+        ctx.stroke();
+    }
+}
+
+function drawHazards() {
+    hazards.forEach(h => {
+        ctx.fillStyle = "#ff4b65";
+        ctx.beginPath();
+        ctx.arc(h.x, h.y, h.size, 0, Math.PI * 2);
+        ctx.fill();
+    });
+}
+
+function drawArena() {
+    ctx.clearRect(0, 0, 800, 450);
+
+    ctx.strokeStyle = "#172c42";
+    ctx.lineWidth = 1;
+
+    for (let x = 0; x < 800; x += 40) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, 450);
+        ctx.stroke();
+    }
+
+    for (let y = 0; y < 450; y += 40) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(800, y);
+        ctx.stroke();
+    }
+}
+
+function updateHUD() {
+    document.getElementById("score").textContent =
+        "SCORE: " + score;
+
+    document.getElementById("level").textContent =
+        "LEVEL: " + level;
+
+    document.getElementById("timer").textContent =
+        "TIME: " + Math.ceil(time);
+}
+
+function drawMessage(title, subtitle) {
+    ctx.fillStyle = "rgba(0,0,0,0.78)";
+    ctx.fillRect(0, 0, 800, 450);
+
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#35eaff";
+    ctx.font = "bold 42px Arial";
+    ctx.fillText(title, 400, 205);
+
+    ctx.fillStyle = "white";
+    ctx.font = "20px Arial";
+    ctx.fillText(subtitle, 400, 250);
+}
+
+function update(dt) {
+    if (gameState !== "playing") return;
+
+    time -= dt / 1000;
+
+    if (time <= 0) {
+        if (level === 1) {
+            level = 2;
+            time = 40;
+            hazards = [];
+            player.x = 100;
+            player.y = 225;
+        } else {
+            gameState = "won";
+        }
+        return;
+    }
+
+    movePlayer();
+    updateShield();
+
+    spawnTimer += dt;
+
+    let spawnDelay = level === 1 ? 1200 : 650;
+
+    if (spawnTimer >= spawnDelay) {
+        spawnHazard();
+        spawnTimer = 0;
+    }
+
+    if (level === 2 && Math.random() < 0.025) {
+        spawnHazard();
+    }
+
+    updateHazards();
+    checkCollisions();
+    updateHUD();
+}
+
+function draw() {
+    drawArena();
+    drawHazards();
+    drawPlayer();
+
+    if (gameState === "won") {
+        drawMessage("YOU WIN!", "Both levels completed!");
+    }
+
+    if (gameState === "lost") {
+        drawMessage("GAME OVER", "Press RESTART to try again");
+    }
+}
+
+function gameLoop(timestamp) {
+    let dt = lastTime ? Math.min(timestamp - lastTime, 50) : 16;
+    lastTime = timestamp;
+
+    update(dt);
+    draw();
+
+    requestAnimationFrame(gameLoop);
+}
+
+function restartGame() {
+    player.x = 100;
+    player.y = 225;
+    player.shield = false;
+
+    hazards = [];
+    score = 0;
+    time = 30;
+    level = 1;
+    shieldEnergy = 100;
+    spawnTimer = 0;
+    gameState = "playing";
+
+    updateHUD();
+}
+
+updateHUD();
+requestAnimationFrame(gameLoop);
+</script>
+
+</body>
+</html>
