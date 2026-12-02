@@ -166,11 +166,26 @@ const hazardTypes = {
     mine: { color: "#ffad4d", visualRadius: 22 },
     laser: { color: "#ff4de1", visualRadius: 54 }
 };
+const cityBuildings = [
+    [0, 68, 105, "#101c38"], [72, 48, 150, "#12203d"],
+    [126, 78, 92, "#101a34"], [210, 54, 132, "#15203c"],
+    [268, 46, 82, "#111b36"], [322, 58, 112, "#14203a"],
+    [420, 58, 100, "#14203a"], [482, 46, 138, "#111b36"],
+    [530, 62, 88, "#15203c"], [602, 74, 148, "#101a34"],
+    [684, 48, 96, "#12203d"], [738, 62, 120, "#101c38"]
+];
+const skylineStars = [
+    [42, 30, 1, 0.1], [116, 52, 1.4, 1.2], [188, 24, 1, 2.4],
+    [278, 58, 1.2, 0.7], [359, 31, 1, 2.1], [452, 49, 1.4, 1.7],
+    [548, 25, 1, 0.4], [641, 55, 1.2, 2.8], [736, 34, 1.1, 1.1],
+    [780, 68, 1, 2.2]
+];
 let shieldVisualStrength = 0;
 let shieldAnimationTime = 0;
 let shieldActivationPulse = 0;
 let shieldWasActive = false;
 let hazardAnimationTime = 0;
+let environmentTime = 0;
 let playerAnimationTime = 0;
 let playerFacingAngle = 0;
 let playerMovementBlend = 0;
@@ -796,64 +811,148 @@ function drawHazards() {
 function drawArena() {
     ctx.clearRect(0, 0, 800, 450);
 
-    const floorGradient = ctx.createLinearGradient(0, 0, 800, 450);
-    floorGradient.addColorStop(0, "#0b192c");
-    floorGradient.addColorStop(0.5, "#10263a");
-    floorGradient.addColorStop(1, "#091525");
-    ctx.fillStyle = floorGradient;
+    const sky = ctx.createLinearGradient(0, 0, 0, 245);
+    sky.addColorStop(0, "#070b20");
+    sky.addColorStop(0.55, "#111b3a");
+    sky.addColorStop(1, "#263158");
+    ctx.fillStyle = sky;
     ctx.fillRect(0, 0, 800, 450);
 
-    const floorGlow = ctx.createRadialGradient(400, 225, 30, 400, 225, 470);
-    floorGlow.addColorStop(0, "rgba(24, 93, 120, 0.16)");
-    floorGlow.addColorStop(1, "rgba(2, 8, 20, 0.34)");
-    ctx.fillStyle = floorGlow;
-    ctx.fillRect(0, 0, 800, 450);
+    const horizonGlow = ctx.createRadialGradient(400, 145, 8, 400, 145, 420);
+    horizonGlow.addColorStop(0, "rgba(82, 77, 190, 0.28)");
+    horizonGlow.addColorStop(0.5, "rgba(39, 114, 173, 0.13)");
+    horizonGlow.addColorStop(1, "rgba(5, 13, 30, 0)");
+    ctx.fillStyle = horizonGlow;
+    ctx.fillRect(0, 0, 800, 300);
 
-    ctx.lineWidth = 1;
-    for (let x = 0; x <= 800; x += 40) {
-        ctx.strokeStyle = x % 200 === 0
-            ? "rgba(53, 234, 255, 0.12)"
-            : "rgba(120, 190, 215, 0.07)";
+    for (let i = 0; i < skylineStars.length; i++) {
+        const star = skylineStars[i];
+        const twinkle = 0.45 + 0.35 * Math.sin(environmentTime * 1.4 + star[3]);
+        ctx.fillStyle = `rgba(181, 222, 255, ${twinkle})`;
         ctx.beginPath();
-        ctx.moveTo(x, 0);
-        ctx.lineTo(x, 450);
-        ctx.stroke();
+        ctx.arc(star[0], star[1], star[2], 0, Math.PI * 2);
+        ctx.fill();
     }
 
-    for (let y = 0; y <= 450; y += 40) {
-        ctx.strokeStyle = y % 200 === 0
-            ? "rgba(53, 234, 255, 0.12)"
-            : "rgba(120, 190, 215, 0.07)";
+    for (let i = 0; i < cityBuildings.length; i++) {
+        const building = cityBuildings[i];
+        const x = building[0];
+        const width = building[1];
+        const top = 202 - building[2];
+        const height = building[2];
+        const glow = 0.55 + 0.2 * Math.sin(environmentTime * 1.8 + i);
+
+        ctx.fillStyle = building[3];
+        ctx.fillRect(x, top, width, height);
+        ctx.fillStyle = "rgba(89, 113, 174, 0.24)";
+        ctx.fillRect(x + 4, top + 5, 2, height - 5);
+
+        ctx.strokeStyle = i % 2 === 0
+            ? `rgba(71, 220, 255, ${glow})`
+            : `rgba(183, 105, 255, ${glow})`;
+        ctx.lineWidth = 1.5;
+        ctx.shadowColor = ctx.strokeStyle;
+        ctx.shadowBlur = 7;
         ctx.beginPath();
-        ctx.moveTo(0, y);
-        ctx.lineTo(800, y);
+        ctx.moveTo(x + 3, top + 3);
+        ctx.lineTo(x + width - 3, top + 3);
         ctx.stroke();
+        ctx.shadowBlur = 0;
+
+        for (let windowY = top + 13; windowY < 190; windowY += 18) {
+            for (let windowX = x + 10; windowX < x + width - 5; windowX += 15) {
+                const lit = Math.sin(i * 17 + windowY * 0.2 + windowX) > -0.15;
+                if (!lit) continue;
+
+                ctx.fillStyle = i % 3 === 0
+                    ? "rgba(70, 214, 255, 0.48)"
+                    : "rgba(176, 128, 255, 0.38)";
+                ctx.fillRect(windowX, windowY, 3, 7);
+            }
+        }
+
+        if (i % 3 === 1) {
+            ctx.strokeStyle = "rgba(105, 220, 255, 0.55)";
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(x + width / 2, top);
+            ctx.lineTo(x + width / 2, top - 15);
+            ctx.stroke();
+            ctx.fillStyle = "rgba(105, 220, 255, 0.8)";
+            ctx.fillRect(x + width / 2 - 2, top - 18, 4, 3);
+        }
     }
 
-    ctx.strokeStyle = "rgba(53, 234, 255, 0.32)";
-    ctx.lineWidth = 2;
-    ctx.strokeRect(12, 12, 776, 426);
+    const distantHaze = ctx.createLinearGradient(0, 125, 0, 255);
+    distantHaze.addColorStop(0, "rgba(66, 118, 187, 0)");
+    distantHaze.addColorStop(0.55, "rgba(53, 132, 190, 0.14)");
+    distantHaze.addColorStop(1, "rgba(7, 18, 38, 0.7)");
+    ctx.fillStyle = distantHaze;
+    ctx.fillRect(0, 115, 800, 145);
 
-    ctx.strokeStyle = "rgba(53, 234, 255, 0.7)";
-    ctx.lineWidth = 2;
+    const road = ctx.createLinearGradient(0, 120, 0, 450);
+    road.addColorStop(0, "#1a2544");
+    road.addColorStop(0.5, "#111c35");
+    road.addColorStop(1, "#080f21");
+    ctx.fillStyle = road;
     ctx.beginPath();
-    ctx.moveTo(12, 24);
-    ctx.lineTo(12, 58);
-    ctx.moveTo(12, 392);
-    ctx.lineTo(12, 426);
-    ctx.moveTo(788, 24);
-    ctx.lineTo(788, 58);
-    ctx.moveTo(788, 392);
-    ctx.lineTo(788, 426);
-    ctx.moveTo(24, 12);
-    ctx.lineTo(58, 12);
-    ctx.moveTo(742, 12);
-    ctx.lineTo(776, 12);
-    ctx.moveTo(24, 438);
-    ctx.lineTo(58, 438);
-    ctx.moveTo(742, 438);
-    ctx.lineTo(776, 438);
+    ctx.moveTo(385, 118);
+    ctx.lineTo(415, 118);
+    ctx.lineTo(910, 450);
+    ctx.lineTo(-110, 450);
+    ctx.closePath();
+    ctx.fill();
+
+    const roadLighting = ctx.createLinearGradient(0, 130, 0, 450);
+    roadLighting.addColorStop(0, "rgba(72, 179, 255, 0.04)");
+    roadLighting.addColorStop(0.55, "rgba(79, 104, 190, 0.08)");
+    roadLighting.addColorStop(1, "rgba(34, 73, 124, 0.04)");
+    ctx.fillStyle = roadLighting;
+    ctx.fill();
+
+    const roadOffset = (environmentTime * 0.42) % 1;
+    for (let marker = 0; marker < 13; marker++) {
+        const depth = (marker / 13 + roadOffset) % 1;
+        const perspective = depth * depth;
+        const y = 120 + perspective * 330;
+        const halfWidth = 15 + depth * 510;
+        const markerWidth = 1 + depth * 5;
+
+        ctx.fillStyle = `rgba(99, 215, 255, ${0.12 + depth * 0.34})`;
+        ctx.shadowColor = "#48cfff";
+        ctx.shadowBlur = 4 + depth * 8;
+        ctx.fillRect(400 - markerWidth / 2, y, markerWidth, 2 + depth * 12);
+
+        ctx.fillStyle = `rgba(130, 100, 255, ${0.08 + depth * 0.22})`;
+        ctx.fillRect(400 - halfWidth, y + depth * 4, markerWidth, 1 + depth * 4);
+        ctx.fillRect(400 + halfWidth - markerWidth, y + depth * 4, markerWidth, 1 + depth * 4);
+    }
+    ctx.shadowBlur = 0;
+
+    ctx.lineWidth = 2;
+    ctx.shadowBlur = 12;
+    ctx.strokeStyle = "rgba(53, 226, 255, 0.75)";
+    ctx.shadowColor = "#35dfff";
+    ctx.beginPath();
+    ctx.moveTo(386, 120);
+    ctx.lineTo(-95, 450);
+    ctx.moveTo(414, 120);
+    ctx.lineTo(895, 450);
     ctx.stroke();
+
+    ctx.lineWidth = 1.4;
+    ctx.strokeStyle = "rgba(176, 105, 255, 0.62)";
+    ctx.shadowColor = "#a85dff";
+    ctx.beginPath();
+    ctx.moveTo(399, 120);
+    ctx.lineTo(220, 450);
+    ctx.moveTo(401, 120);
+    ctx.lineTo(580, 450);
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    ctx.fillStyle = "rgba(5, 10, 25, 0.18)";
+    ctx.fillRect(0, 0, 800, 450);
 }
 
 function updateHUD() {
@@ -939,6 +1038,7 @@ function gameLoop(timestamp) {
     let dt = lastTime ? Math.min(timestamp - lastTime, 50) : 16;
     lastTime = timestamp;
     hazardAnimationTime += dt / 1000;
+    environmentTime += dt / 1000;
 
     update(dt);
     updateShieldAnimation(dt);
