@@ -161,10 +161,16 @@ let gameState = "playing";
 let shieldEnergy = 100;
 const shieldDrainPerSecond = 42;
 const shieldRechargePerSecond = 15;
+const hazardTypes = {
+    orb: { color: "#ff405e", visualRadius: 18 },
+    mine: { color: "#ffad4d", visualRadius: 22 },
+    laser: { color: "#ff4de1", visualRadius: 54 }
+};
 let shieldVisualStrength = 0;
 let shieldAnimationTime = 0;
 let shieldActivationPulse = 0;
 let shieldWasActive = false;
+let hazardAnimationTime = 0;
 let lastTime = 0;
 let spawnTimer = 0;
 
@@ -200,17 +206,58 @@ window.addEventListener("blur", () => {
     player.shield = false;
 });
 
-function spawnHazard() {
-    let y = Math.random() * 410 + 20;
+function createHazard(type, x, y) {
+    const definition = hazardTypes[type];
 
-    hazards.push({
-        x: 820,
-        y: y,
+    return {
+        type,
+        x,
+        y,
         size: 12,
+        color: definition.color,
+        active: true,
         speed: level === 1
             ? 2 + Math.random() * 2
-            : 3 + Math.random() * 3
-    });
+            : 3 + Math.random() * 3,
+        orientation: type === "laser"
+            ? Math.random() < 0.5 ? "vertical" : "horizontal"
+            : null,
+        phase: Math.random() * Math.PI * 2
+    };
+}
+
+function spawnHazard(type) {
+    const types = Object.keys(hazardTypes);
+    const hazardType = type || types[Math.floor(Math.random() * types.length)];
+    const definition = hazardTypes[hazardType];
+    const margin = definition.visualRadius + 12;
+
+    for (let attempt = 0; attempt < 40; attempt++) {
+        const x = margin + Math.random() * (canvas.width - margin * 2);
+        const y = margin + Math.random() * (canvas.height - margin * 2);
+        const playerClearance = player.size + definition.visualRadius + 24;
+        const playerDistance = Math.hypot(x - player.x, y - player.y);
+        const overlapsHazard = hazards.some(hazard => {
+            if (!hazard.active) return false;
+
+            const otherRadius = hazardTypes[hazard.type].visualRadius;
+            return Math.hypot(x - hazard.x, y - hazard.y) <
+                definition.visualRadius + otherRadius + 18;
+        });
+
+        if (playerDistance > playerClearance && !overlapsHazard) {
+            hazards.push(createHazard(hazardType, x, y));
+            return true;
+        }
+    }
+
+    return false;
+}
+
+function spawnInitialHazards() {
+    spawnHazard("orb");
+    spawnHazard("mine");
+    spawnHazard("laser");
 }
 
 function movePlayer(dt) {
@@ -519,11 +566,103 @@ function drawShieldEffect() {
 }
 
 function drawHazards() {
-    hazards.forEach(h => {
-        ctx.fillStyle = "#ff4b65";
-        ctx.beginPath();
-        ctx.arc(h.x, h.y, h.size, 0, Math.PI * 2);
-        ctx.fill();
+    hazards.forEach(hazard => {
+        if (!hazard.active) return;
+
+        const pulse = 0.5 + 0.5 * Math.sin(hazardAnimationTime * 4 + hazard.phase);
+        ctx.save();
+        ctx.translate(hazard.x, hazard.y);
+        ctx.shadowColor = hazard.color;
+        ctx.shadowBlur = 12 + pulse * 8;
+
+        if (hazard.type === "orb") {
+            const glow = ctx.createRadialGradient(-3, -4, 1, 0, 0, hazard.size + 5);
+            glow.addColorStop(0, "#fff3f5");
+            glow.addColorStop(0.28, "#ff9aaa");
+            glow.addColorStop(0.7, hazard.color);
+            glow.addColorStop(1, "rgba(255, 64, 94, 0.12)");
+            ctx.fillStyle = glow;
+            ctx.beginPath();
+            ctx.arc(0, 0, hazard.size + 3 + pulse * 1.5, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.strokeStyle = "rgba(255, 225, 233, 0.9)";
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.arc(0, 0, hazard.size + 1, 0, Math.PI * 2);
+            ctx.stroke();
+        } else if (hazard.type === "mine") {
+            ctx.rotate(hazardAnimationTime * 0.35 + hazard.phase);
+            ctx.strokeStyle = hazard.color;
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(0, -hazard.size - 5);
+            ctx.lineTo(hazard.size + 4, 0);
+            ctx.lineTo(0, hazard.size + 5);
+            ctx.lineTo(-hazard.size - 4, 0);
+            ctx.closePath();
+            ctx.stroke();
+
+            ctx.strokeStyle = "#ffe5b8";
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.arc(0, 0, hazard.size * 0.72, 0, Math.PI * 2);
+            ctx.stroke();
+
+            const core = ctx.createRadialGradient(0, 0, 1, 0, 0, hazard.size * 0.65);
+            core.addColorStop(0, "#fff8e9");
+            core.addColorStop(0.45, "#ffd27a");
+            core.addColorStop(1, "rgba(255, 119, 52, 0.18)");
+            ctx.fillStyle = core;
+            ctx.beginPath();
+            ctx.arc(0, 0, hazard.size * 0.65, 0, Math.PI * 2);
+            ctx.fill();
+
+            for (let spoke = 0; spoke < 4; spoke++) {
+                const angle = spoke * Math.PI / 2;
+                ctx.fillStyle = "#fff1ce";
+                ctx.beginPath();
+                ctx.arc(
+                    Math.cos(angle) * (hazard.size + 3),
+                    Math.sin(angle) * (hazard.size + 3),
+                    2,
+                    0,
+                    Math.PI * 2
+                );
+                ctx.fill();
+            }
+        } else if (hazard.type === "laser") {
+            const horizontal = hazard.orientation === "horizontal";
+            const halfLength = 42 + pulse * 5;
+            const startX = horizontal ? -halfLength : 0;
+            const startY = horizontal ? 0 : -halfLength;
+            const endX = horizontal ? halfLength : 0;
+            const endY = horizontal ? 0 : halfLength;
+
+            ctx.strokeStyle = hazard.color;
+            ctx.lineWidth = 9;
+            ctx.beginPath();
+            ctx.moveTo(startX, startY);
+            ctx.lineTo(endX, endY);
+            ctx.stroke();
+
+            ctx.shadowBlur = 4;
+            ctx.strokeStyle = "#fff3ff";
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.moveTo(startX, startY);
+            ctx.lineTo(endX, endY);
+            ctx.stroke();
+
+            for (let end = -1; end <= 1; end += 2) {
+                ctx.fillStyle = "#ffffff";
+                ctx.beginPath();
+                ctx.arc(horizontal ? end * halfLength : 0, horizontal ? 0 : end * halfLength, 4, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+
+        ctx.restore();
     });
 }
 
@@ -671,6 +810,7 @@ function draw() {
 function gameLoop(timestamp) {
     let dt = lastTime ? Math.min(timestamp - lastTime, 50) : 16;
     lastTime = timestamp;
+    hazardAnimationTime += dt / 1000;
 
     update(dt);
     updateShieldAnimation(dt);
@@ -685,6 +825,7 @@ function restartGame() {
     player.shield = false;
 
     hazards = [];
+    spawnInitialHazards();
     score = 0;
     time = 30;
     level = 1;
@@ -695,6 +836,7 @@ function restartGame() {
     updateHUD();
 }
 
+spawnInitialHazards();
 updateHUD();
 requestAnimationFrame(gameLoop);
 </script>
