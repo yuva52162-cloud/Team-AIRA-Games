@@ -161,6 +161,10 @@ let gameState = "playing";
 let shieldEnergy = 100;
 const shieldDrainPerSecond = 42;
 const shieldRechargePerSecond = 15;
+let shieldVisualStrength = 0;
+let shieldAnimationTime = 0;
+let shieldActivationPulse = 0;
+let shieldWasActive = false;
 let lastTime = 0;
 let spawnTimer = 0;
 
@@ -248,6 +252,36 @@ function updateShield(dt) {
     );
 }
 
+function updateShieldAnimation(dt) {
+    const active = player.shield && shieldEnergy > 0;
+
+    if (active && !shieldWasActive) {
+        shieldActivationPulse = 1;
+    }
+    shieldWasActive = active;
+
+    if (shieldEnergy <= 0) {
+        shieldVisualStrength = 0;
+        shieldActivationPulse = 0;
+        return;
+    }
+
+    if (active || shieldVisualStrength > 0) {
+        shieldAnimationTime += dt / 1000;
+    } else {
+        return;
+    }
+
+    const target = active ? 1 : 0;
+    const easing = 1 - Math.exp(-dt / (active ? 75 : 115));
+    shieldVisualStrength += (target - shieldVisualStrength) * easing;
+    shieldActivationPulse = Math.max(0, shieldActivationPulse - dt / 380);
+
+    if (!active && shieldVisualStrength < 0.005) {
+        shieldVisualStrength = 0;
+    }
+}
+
 function updateHazards() {
     hazards.forEach(h => {
         h.x -= h.speed;
@@ -280,6 +314,8 @@ function checkCollisions() {
 }
 
 function drawPlayer() {
+    drawShieldEffect();
+
     const bodyGradient = ctx.createRadialGradient(
         player.x - player.size * 0.35,
         player.y - player.size * 0.45,
@@ -336,15 +372,150 @@ function drawPlayer() {
     );
     ctx.fill();
     ctx.restore();
+}
 
-    // Shield
-    if (player.shield) {
-        ctx.strokeStyle = "#ffffff";
-        ctx.lineWidth = 4;
+function drawShieldEffect() {
+    if (shieldVisualStrength <= 0) return;
+
+    const energyRatio = shieldEnergy / 100;
+    const lowEnergy = energyRatio <= 0.3;
+    const mediumEnergy = energyRatio > 0.3 && energyRatio <= 0.65;
+    const pulseWave = 0.5 + 0.5 * Math.sin(shieldAnimationTime * (lowEnergy ? 19 : 7));
+    const energyFlicker = lowEnergy
+        ? 0.72 + pulseWave * 0.28
+        : mediumEnergy
+            ? 0.86 + pulseWave * 0.14
+            : 1;
+    const primaryColor = lowEnergy ? "#ff9a4d" : "#55edff";
+    const secondaryColor = lowEnergy ? "#ff4b65" : "#398bff";
+    const radius = 18 + shieldVisualStrength * 16;
+    const activationPulse = shieldActivationPulse;
+
+    ctx.save();
+    ctx.translate(player.x, player.y);
+    ctx.globalAlpha = shieldVisualStrength * energyFlicker;
+    ctx.shadowColor = primaryColor;
+    ctx.shadowBlur = (mediumEnergy ? 12 : 20) * shieldVisualStrength;
+
+    const shell = ctx.createRadialGradient(0, -radius * 0.2, radius * 0.15, 0, 0, radius);
+    shell.addColorStop(0, "rgba(45, 205, 255, 0.01)");
+    shell.addColorStop(0.72, lowEnergy
+        ? "rgba(255, 112, 62, 0.11)"
+        : "rgba(45, 205, 255, 0.1)");
+    shell.addColorStop(1, lowEnergy
+        ? "rgba(255, 75, 101, 0.025)"
+        : "rgba(57, 139, 255, 0.025)");
+    ctx.fillStyle = shell;
+    ctx.beginPath();
+    ctx.arc(0, 0, radius, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(0, 0, radius - 2, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.rotate(shieldAnimationTime * 0.16);
+    ctx.strokeStyle = lowEnergy
+        ? "rgba(255, 154, 77, 0.24)"
+        : "rgba(105, 226, 255, 0.2)";
+    ctx.lineWidth = 0.8;
+    for (let row = -2; row <= 2; row++) {
+        for (let column = -2; column <= 2; column++) {
+            const centerX = column * 12 + (row % 2) * 6;
+            const centerY = row * 10.4;
+            if (centerX * centerX + centerY * centerY > (radius - 5) ** 2) continue;
+
+            ctx.beginPath();
+            for (let side = 0; side < 6; side++) {
+                const angle = side * Math.PI / 3;
+                const x = centerX + Math.cos(angle) * 6;
+                const y = centerY + Math.sin(angle) * 6;
+                if (side === 0) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+            }
+            ctx.closePath();
+            ctx.stroke();
+        }
+    }
+    ctx.restore();
+
+    ctx.shadowBlur = 12 * shieldVisualStrength;
+    ctx.shadowColor = primaryColor;
+    for (let ring = 0; ring < 3; ring++) {
+        const ringRadius = radius - ring * 3;
+        const startAngle = shieldAnimationTime * (ring % 2 === 0 ? 1.15 : -0.85) +
+            ring * Math.PI * 0.72;
+        ctx.strokeStyle = ring === 1 ? secondaryColor : primaryColor;
+        ctx.lineWidth = ring === 0 ? 2 : 1.2;
         ctx.beginPath();
-        ctx.arc(player.x, player.y, 32, 0, Math.PI * 2);
+        ctx.arc(
+            0,
+            0,
+            ringRadius,
+            startAngle,
+            startAngle + (ring === 0 ? Math.PI * 1.2 : Math.PI * 0.62)
+        );
         ctx.stroke();
     }
+
+    ctx.strokeStyle = primaryColor;
+    ctx.lineWidth = 1.5;
+    for (let streak = 0; streak < 4; streak++) {
+        const angle = shieldAnimationTime * 1.8 + streak * Math.PI / 2;
+        const innerRadius = radius - 5 - (streak % 2) * 3;
+        ctx.globalAlpha = shieldVisualStrength * energyFlicker *
+            (0.45 + 0.35 * pulseWave);
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(angle) * innerRadius, Math.sin(angle) * innerRadius);
+        ctx.lineTo(
+            Math.cos(angle + 0.12) * (radius + 3),
+            Math.sin(angle + 0.12) * (radius + 3)
+        );
+        ctx.stroke();
+    }
+
+    ctx.globalAlpha = shieldVisualStrength * energyFlicker;
+    ctx.shadowBlur = 10;
+    for (let particle = 0; particle < 8; particle++) {
+        const direction = particle % 2 === 0 ? 1 : -1;
+        const angle = shieldAnimationTime * direction * (0.9 + particle % 3 * 0.2) +
+            particle * Math.PI / 4;
+        const particleRadius = radius - 1 + Math.sin(shieldAnimationTime * 4 + particle) * 1.5;
+        ctx.fillStyle = particle % 2 === 0 ? primaryColor : secondaryColor;
+        ctx.beginPath();
+        ctx.arc(
+            Math.cos(angle) * particleRadius,
+            Math.sin(angle) * particleRadius,
+            particle % 3 === 0 ? 2 : 1.3,
+            0,
+            Math.PI * 2
+        );
+        ctx.fill();
+    }
+
+    if (activationPulse > 0) {
+        ctx.globalAlpha = activationPulse * shieldVisualStrength * 0.75;
+        ctx.shadowBlur = 22;
+        ctx.strokeStyle = "#d9ffff";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, radius + (1 - activationPulse) * 15, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.strokeStyle = primaryColor;
+        ctx.lineWidth = 1.5;
+        for (let ray = 0; ray < 12; ray++) {
+            const angle = ray * Math.PI / 6;
+            const startRadius = radius - 2;
+            const endRadius = radius + 5 + activationPulse * 9;
+            ctx.beginPath();
+            ctx.moveTo(Math.cos(angle) * startRadius, Math.sin(angle) * startRadius);
+            ctx.lineTo(Math.cos(angle) * endRadius, Math.sin(angle) * endRadius);
+            ctx.stroke();
+        }
+    }
+
+    ctx.restore();
 }
 
 function drawHazards() {
@@ -502,6 +673,7 @@ function gameLoop(timestamp) {
     lastTime = timestamp;
 
     update(dt);
+    updateShieldAnimation(dt);
     draw();
 
     requestAnimationFrame(gameLoop);
