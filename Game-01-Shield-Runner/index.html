@@ -171,6 +171,9 @@ let shieldAnimationTime = 0;
 let shieldActivationPulse = 0;
 let shieldWasActive = false;
 let hazardAnimationTime = 0;
+let playerAnimationTime = 0;
+let playerFacingAngle = 0;
+let playerMovementBlend = 0;
 let lastTime = 0;
 let spawnTimer = 0;
 
@@ -285,6 +288,32 @@ function movePlayer(dt) {
     player.y = Math.max(player.size, Math.min(canvas.height - player.size, player.y));
 }
 
+function updatePlayerAnimation(dt) {
+    const horizontal = Number(Boolean(keys["d"] || keys["arrowright"])) -
+        Number(Boolean(keys["a"] || keys["arrowleft"]));
+    const vertical = Number(Boolean(keys["s"] || keys["arrowdown"])) -
+        Number(Boolean(keys["w"] || keys["arrowup"]));
+    const moving = horizontal !== 0 || vertical !== 0;
+    const targetBlend = moving ? 1 : 0;
+    const blendEase = 1 - Math.exp(-dt / 90);
+
+    playerMovementBlend += (targetBlend - playerMovementBlend) * blendEase;
+    playerAnimationTime += dt / 1000;
+
+    if (moving) {
+        const targetAngle = Math.atan2(vertical, horizontal);
+        const angleDifference = Math.atan2(
+            Math.sin(targetAngle - playerFacingAngle),
+            Math.cos(targetAngle - playerFacingAngle)
+        );
+        playerFacingAngle += angleDifference * blendEase;
+        playerFacingAngle = Math.atan2(
+            Math.sin(playerFacingAngle),
+            Math.cos(playerFacingAngle)
+        );
+    }
+}
+
 function updateShield(dt) {
     player.shield = keys[" "] && shieldEnergy > 0;
 
@@ -397,11 +426,35 @@ function updateHazards(deltaTime) {
 }
 
 function collision(a, b) {
-    let dx = a.x - b.x;
-    let dy = a.y - b.y;
-    let distance = Math.sqrt(dx * dx + dy * dy);
+    const dx = a.x - b.x;
+    const dy = a.y - b.y;
 
-    return distance < a.size + b.size;
+    if (b.type === "laser") {
+        const horizontal = b.orientation === "horizontal";
+        const pulse = 0.5 + 0.5 * Math.sin(hazardAnimationTime * 4 + b.phase);
+        const halfLength = 42 + pulse * 5;
+        const closestX = horizontal
+            ? Math.max(-halfLength, Math.min(halfLength, dx))
+            : 0;
+        const closestY = horizontal
+            ? 0
+            : Math.max(-halfLength, Math.min(halfLength, dy));
+        const distanceX = dx - closestX;
+        const distanceY = dy - closestY;
+        const hitRadius = a.size + 4.5;
+
+        return distanceX * distanceX + distanceY * distanceY <
+            hitRadius * hitRadius;
+    }
+
+    const hazardRadius = b.type === "orb"
+        ? b.size + 4.5
+        : b.type === "mine"
+            ? b.size + 5
+            : b.size;
+    const hitRadius = a.size + hazardRadius;
+
+    return dx * dx + dy * dy < hitRadius * hitRadius;
 }
 
 function checkCollisions() {
@@ -422,31 +475,39 @@ function checkCollisions() {
 function drawPlayer() {
     drawShieldEffect();
 
+    const idleBob = Math.sin(playerAnimationTime * 2.8) *
+        (1 - playerMovementBlend) * 0.8;
+    const movementGlow = playerMovementBlend;
+    ctx.save();
+    ctx.translate(player.x, player.y + idleBob);
+    ctx.rotate(playerFacingAngle);
+    ctx.shadowColor = "#35eaff";
+    ctx.shadowBlur = 9 + movementGlow * 7;
+
     const bodyGradient = ctx.createRadialGradient(
-        player.x - player.size * 0.35,
-        player.y - player.size * 0.45,
+        -player.size * 0.35,
+        -player.size * 0.45,
         1,
-        player.x,
-        player.y,
+        0,
+        0,
         player.size
     );
-    bodyGradient.addColorStop(0, "#eaffff");
-    bodyGradient.addColorStop(0.35, "#62f2ff");
+    bodyGradient.addColorStop(0, "#ffffff");
+    bodyGradient.addColorStop(0.35, movementGlow > 0.1 ? "#a8fbff" : "#eaffff");
     bodyGradient.addColorStop(1, "#0798c4");
 
-    ctx.save();
     ctx.fillStyle = bodyGradient;
     ctx.strokeStyle = "#d8fcff";
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.arc(player.x, player.y, player.size - 1, 0, Math.PI * 2);
+    ctx.arc(0, 0, player.size - 1, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
 
     ctx.strokeStyle = "rgba(4, 48, 73, 0.65)";
     ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.arc(player.x, player.y, player.size - 4, 0, Math.PI * 2);
+    ctx.arc(0, 0, player.size - 4, 0, Math.PI * 2);
     ctx.stroke();
 
     ctx.fillStyle = "#092c49";
@@ -454,8 +515,8 @@ function drawPlayer() {
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.ellipse(
-        player.x + 1,
-        player.y - 1,
+        1,
+        -1,
         player.size * 0.52,
         player.size * 0.36,
         0,
@@ -465,11 +526,18 @@ function drawPlayer() {
     ctx.fill();
     ctx.stroke();
 
+    ctx.strokeStyle = "#dfffff";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(7, 0);
+    ctx.lineTo(player.size - 5, 0);
+    ctx.stroke();
+
     ctx.fillStyle = "#ffffff";
     ctx.beginPath();
     ctx.ellipse(
-        player.x + 3,
-        player.y - 4,
+        3,
+        -4,
         player.size * 0.2,
         player.size * 0.08,
         -0.3,
@@ -832,6 +900,7 @@ function update(dt) {
     }
 
     movePlayer(dt);
+    updatePlayerAnimation(dt);
     updateShield(dt);
 
     spawnTimer += dt;
