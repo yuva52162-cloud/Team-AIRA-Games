@@ -34,11 +34,37 @@ h1 {
     width: min(800px, 95vw);
     display: flex;
     justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
     padding: 12px;
     background: #151f32;
     border: 1px solid #28445d;
     border-radius: 10px 10px 0 0;
     font-size: 14px;
+}
+
+.energy-hud {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.energy-bar {
+    width: 90px;
+    height: 10px;
+    overflow: hidden;
+    background: #08111e;
+    border: 1px solid #426078;
+    border-radius: 6px;
+}
+
+.energy-fill {
+    width: 100%;
+    height: 100%;
+    background: #35eaff;
+    box-shadow: 0 0 8px rgba(53, 234, 255, 0.7);
+    transition: width 80ms linear;
 }
 
 canvas {
@@ -82,7 +108,20 @@ button:hover {
     <span id="level">LEVEL: 1</span>
     <span id="score">SCORE: 0</span>
     <span id="timer">TIME: 30</span>
-    <span id="energy">SHIELD: READY</span>
+    <div class="energy-hud">
+        <span id="energy">SHIELD: 100%</span>
+        <div
+            class="energy-bar"
+            id="energy-bar"
+            role="progressbar"
+            aria-label="Shield energy"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            aria-valuenow="100"
+        >
+            <div id="energy-fill" class="energy-fill"></div>
+        </div>
+    </div>
 </div>
 
 <canvas id="game" width="800" height="450"></canvas>
@@ -120,19 +159,24 @@ let time = 30;
 let level = 1;
 let gameState = "playing";
 let shieldEnergy = 100;
+const shieldDrainPerSecond = 42;
+const shieldRechargePerSecond = 15;
 let lastTime = 0;
 let spawnTimer = 0;
 
 document.addEventListener("keydown", e => {
     const key = e.key.toLowerCase();
-    keys[key] = true;
 
     if (gameplayKeys.has(key)) {
         e.preventDefault();
     }
 
     if (key === " ") {
-        player.shield = gameState === "playing" && shieldEnergy > 0;
+        if (e.repeat) return;
+        keys[key] = gameState === "playing" && shieldEnergy > 0;
+        player.shield = keys[key];
+    } else {
+        keys[key] = true;
     }
 });
 
@@ -182,17 +226,26 @@ function movePlayer(dt) {
     player.y = Math.max(player.size, Math.min(canvas.height - player.size, player.y));
 }
 
-function updateShield() {
+function updateShield(dt) {
     player.shield = keys[" "] && shieldEnergy > 0;
 
     if (player.shield) {
-        shieldEnergy -= 0.7;
+        shieldEnergy = Math.max(0, shieldEnergy - shieldDrainPerSecond * dt / 1000);
+        if (shieldEnergy === 0) {
+            player.shield = false;
+            keys[" "] = false;
+        }
     } else {
-        shieldEnergy = Math.min(100, shieldEnergy + 0.25);
+        shieldEnergy = Math.min(100, shieldEnergy + shieldRechargePerSecond * dt / 1000);
     }
 
     document.getElementById("energy").textContent =
         "SHIELD: " + Math.floor(shieldEnergy) + "%";
+    document.getElementById("energy-fill").style.width = shieldEnergy + "%";
+    document.getElementById("energy-bar").setAttribute(
+        "aria-valuenow",
+        Math.round(shieldEnergy)
+    );
 }
 
 function updateHazards() {
@@ -410,7 +463,7 @@ function update(dt) {
     }
 
     movePlayer(dt);
-    updateShield();
+    updateShield(dt);
 
     spawnTimer += dt;
 
