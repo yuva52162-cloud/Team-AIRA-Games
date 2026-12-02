@@ -100,6 +100,11 @@ const canvas = document.getElementById("game");
 const ctx = canvas.getContext("2d");
 
 const keys = {};
+const gameplayKeys = new Set([
+    "w", "a", "s", "d",
+    "arrowup", "arrowdown", "arrowleft", "arrowright",
+    " "
+]);
 
 let player = {
     x: 100,
@@ -119,9 +124,10 @@ let lastTime = 0;
 let spawnTimer = 0;
 
 document.addEventListener("keydown", e => {
-    keys[e.key.toLowerCase()] = true;
+    const key = e.key.toLowerCase();
+    keys[key] = true;
 
-    if (e.code === "Space" || e.key.startsWith("Arrow")) {
+    if (gameplayKeys.has(key)) {
         e.preventDefault();
     }
 });
