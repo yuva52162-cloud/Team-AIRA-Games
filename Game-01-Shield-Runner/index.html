@@ -216,9 +216,17 @@ function createHazard(type, x, y) {
         size: 12,
         color: definition.color,
         active: true,
-        speed: level === 1
-            ? 2 + Math.random() * 2
-            : 3 + Math.random() * 3,
+        speed: type === "orb"
+            ? 72 + Math.random() * 24
+            : type === "laser"
+                ? 30 + Math.random() * 12
+                : 12 + Math.random() * 8,
+        directionX: Math.random() < 0.5 ? -1 : 1,
+        directionY: Math.random() < 0.5 ? -1 : 1,
+        anchorX: x,
+        anchorY: y,
+        floatAmplitudeX: 8 + Math.random() * 4,
+        floatAmplitudeY: 10 + Math.random() * 5,
         orientation: type === "laser"
             ? Math.random() < 0.5 ? "vertical" : "horizontal"
             : null,
@@ -329,12 +337,63 @@ function updateShieldAnimation(dt) {
     }
 }
 
-function updateHazards() {
-    hazards.forEach(h => {
-        h.x -= h.speed;
-    });
+function bounceHazardAxis(hazard, axis, deltaTime) {
+    const radius = hazardTypes[hazard.type].visualRadius;
+    const margin = radius + 8;
+    const min = margin;
+    const max = (axis === "x" ? canvas.width : canvas.height) - margin;
+    const positionKey = axis;
+    const directionKey = axis === "x" ? "directionX" : "directionY";
+    const distance = hazard.speed * deltaTime / 1000;
+    let position = hazard[positionKey] + hazard[directionKey] * distance;
 
-    hazards = hazards.filter(h => h.x > -30);
+    while (position < min || position > max) {
+        if (position < min) {
+            position = min + (min - position);
+            hazard[directionKey] = 1;
+        } else {
+            position = max - (position - max);
+            hazard[directionKey] = -1;
+        }
+    }
+
+    hazard[positionKey] = position;
+}
+
+function updateHazards(deltaTime) {
+    const seconds = deltaTime / 1000;
+
+    hazards.forEach(hazard => {
+        if (!hazard.active) return;
+
+        if (hazard.type === "orb") {
+            bounceHazardAxis(hazard, "x", deltaTime);
+            bounceHazardAxis(hazard, "y", deltaTime);
+        } else if (hazard.type === "mine") {
+            hazard.phase += seconds * 0.8;
+            const bounds = hazardTypes.mine.visualRadius + 8;
+            hazard.x = Math.max(
+                bounds,
+                Math.min(
+                    canvas.width - bounds,
+                    hazard.anchorX + Math.sin(hazard.phase) * hazard.floatAmplitudeX
+                )
+            );
+            hazard.y = Math.max(
+                bounds,
+                Math.min(
+                    canvas.height - bounds,
+                    hazard.anchorY + Math.sin(hazard.phase * 1.3) * hazard.floatAmplitudeY
+                )
+            );
+        } else if (hazard.type === "laser") {
+            bounceHazardAxis(
+                hazard,
+                hazard.orientation === "horizontal" ? "x" : "y",
+                deltaTime
+            );
+        }
+    });
 }
 
 function collision(a, b) {
@@ -788,7 +847,7 @@ function update(dt) {
         spawnHazard();
     }
 
-    updateHazards();
+    updateHazards(dt);
     checkCollisions();
     updateHUD();
 }
