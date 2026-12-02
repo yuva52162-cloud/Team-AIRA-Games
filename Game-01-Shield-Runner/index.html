@@ -130,16 +130,26 @@ document.addEventListener("keydown", e => {
     if (gameplayKeys.has(key)) {
         e.preventDefault();
     }
+
+    if (key === " ") {
+        player.shield = gameState === "playing" && shieldEnergy > 0;
+    }
 });
 
 document.addEventListener("keyup", e => {
-    keys[e.key.toLowerCase()] = false;
+    const key = e.key.toLowerCase();
+    keys[key] = false;
+
+    if (key === " ") {
+        player.shield = false;
+    }
 });
 
 window.addEventListener("blur", () => {
     for (const key in keys) {
         keys[key] = false;
     }
+    player.shield = false;
 });
 
 function spawnHazard() {
