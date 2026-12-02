@@ -137,6 +137,15 @@ button:hover {
 <script>
 const canvas = document.getElementById("game");
 const ctx = canvas.getContext("2d");
+const arenaBackground = new Image();
+let arenaBackgroundLoaded = false;
+arenaBackground.onload = () => {
+    arenaBackgroundLoaded = true;
+};
+arenaBackground.onerror = () => {
+    console.error("Unable to load the local Shield Runner background image.");
+};
+arenaBackground.src = "assets/shield-runner-cyberpunk-city.jpg";
 
 const keys = {};
 const gameplayKeys = new Set([
@@ -811,10 +820,28 @@ function drawHazards() {
 function drawArena() {
     ctx.clearRect(0, 0, 800, 450);
 
+    if (arenaBackgroundLoaded) {
+        const scale = Math.max(
+            canvas.width / arenaBackground.naturalWidth,
+            canvas.height / arenaBackground.naturalHeight
+        ) * 1.04;
+        const imageWidth = arenaBackground.naturalWidth * scale;
+        const imageHeight = arenaBackground.naturalHeight * scale;
+        const overflowX = imageWidth - canvas.width;
+        const overflowY = imageHeight - canvas.height;
+        const drift = Math.sin(environmentTime * 0.18);
+        const imageX = (canvas.width - imageWidth) / 2 + drift * overflowX * 0.16;
+        const imageY = (canvas.height - imageHeight) / 2 - drift * overflowY * 0.08;
+
+        ctx.drawImage(arenaBackground, imageX, imageY, imageWidth, imageHeight);
+        ctx.fillStyle = "rgba(4, 9, 24, 0.4)";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
+
     const sky = ctx.createLinearGradient(0, 0, 0, 245);
-    sky.addColorStop(0, "#070b20");
-    sky.addColorStop(0.55, "#111b3a");
-    sky.addColorStop(1, "#263158");
+    sky.addColorStop(0, arenaBackgroundLoaded ? "rgba(7, 11, 32, 0.38)" : "#070b20");
+    sky.addColorStop(0.55, arenaBackgroundLoaded ? "rgba(17, 27, 58, 0.3)" : "#111b3a");
+    sky.addColorStop(1, arenaBackgroundLoaded ? "rgba(38, 49, 88, 0.22)" : "#263158");
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, 800, 450);
 
@@ -842,7 +869,9 @@ function drawArena() {
         const height = building[2];
         const glow = 0.55 + 0.2 * Math.sin(environmentTime * 1.8 + i);
 
-        ctx.fillStyle = building[3];
+        ctx.fillStyle = arenaBackgroundLoaded
+            ? "rgba(16, 28, 56, 0.55)"
+            : building[3];
         ctx.fillRect(x, top, width, height);
         ctx.fillStyle = "rgba(89, 113, 174, 0.24)";
         ctx.fillRect(x + 4, top + 5, 2, height - 5);
@@ -891,9 +920,9 @@ function drawArena() {
     ctx.fillRect(0, 115, 800, 145);
 
     const road = ctx.createLinearGradient(0, 120, 0, 450);
-    road.addColorStop(0, "#1a2544");
-    road.addColorStop(0.5, "#111c35");
-    road.addColorStop(1, "#080f21");
+    road.addColorStop(0, arenaBackgroundLoaded ? "rgba(26, 37, 68, 0.5)" : "#1a2544");
+    road.addColorStop(0.5, arenaBackgroundLoaded ? "rgba(17, 28, 53, 0.55)" : "#111c35");
+    road.addColorStop(1, arenaBackgroundLoaded ? "rgba(8, 15, 33, 0.62)" : "#080f21");
     ctx.fillStyle = road;
     ctx.beginPath();
     ctx.moveTo(385, 118);
